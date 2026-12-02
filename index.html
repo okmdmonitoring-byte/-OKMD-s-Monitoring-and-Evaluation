@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OKMD’s Monitoring and Evaluation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/chart.umd.min.js"></script>
+  <script src="data/fallback.js"></script>
+</head>
+<body>
+
+  <!-- Top Executive Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-block">
+        <div class="brand-logo">
+          <img src="assets/okmd-logo.png" alt="OKMD Logo" class="brand-logo-img">
+        </div>
+        <div>
+          <h1 class="brand-title">OKMD’s Monitoring and Evaluation</h1>
+          <div class="brand-subtitle">
+            <span>ระบบติดตามและประเมินผลโครงการและการใช้จ่ายงบประมาณ สบร.</span>
+            <a class="sheet-badge" id="sheetExternalLink"
+               href="https://docs.google.com/spreadsheets/d/11nO0ZCyR9pqin0AijEmHqYsYGLfeSpqINx7eX_izKtk/edit?usp=drivesdk"
+               target="_blank" rel="noopener noreferrer">
+              Google Sheet: <span id="activeSheetLabel">Okmd_Monthly_Tracking 2027</span> ↗
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="sync-pill" title="สถานะการเชื่อมต่อข้อมูลแบบเรียลไทม์จาก Google Sheets">
+          <span class="sync-dot" id="syncDot"></span>
+          <span id="syncStatusText">กำลังเชื่อมต่อ...</span>
+          <span id="lastSyncTime" style="opacity:0.8"></span>
+        </div>
+
+        <select id="pollIntervalSelect" class="header-select" title="ความถี่ในการอัปเดตอัตโนมัติ">
+          <option value="10000" selected>อัปเดตทุก 10 วิ</option>
+          <option value="30000">อัปเดตทุก 30 วิ</option>
+          <option value="60000">อัปเดตทุก 1 นาที</option>
+          <option value="0">หยุดอัปเดตอัตโนมัติ</option>
+        </select>
+
+        <button class="btn btn-header" id="btnSyncNow" type="button">↻ รีเฟรชทันที</button>
+        <button class="btn btn-header" id="btnExportCsv" type="button">⬇ Export CSV</button>
+        <button class="btn btn-header" id="btnOpenSettings" type="button">⚙ ตั้งค่า</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+
+    <!-- Multi-Dimensional Filter Panel -->
+    <section class="filter-panel" aria-label="ตัวกรองข้อมูล">
+      <div class="filter-top-row">
+        <div class="filter-title">
+          <span>ตัวกรองข้อมูล (Filters)</span>
+          <span class="active-count-badge" id="filteredSummaryBadge">กำลังโหลด...</span>
+        </div>
+        <div class="filter-meta">
+          <button class="btn btn-outline" id="btnResetFilters" type="button">ล้างตัวกรองทั้งหมด</button>
+        </div>
+      </div>
+
+      <div class="filter-grid">
+        <div class="filter-field">
+          <label class="filter-label" for="filterYear">1. ปีงบประมาณ (รายปี)</label>
+          <select id="filterYear" class="filter-control">
+            <option value="">ทั้งหมด</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="filter-label" for="filterQuarter">2. ไตรมาส (รายไตรมาส)</label>
+          <select id="filterQuarter" class="filter-control">
+            <option value="">ทั้งหมด (Q1–Q4)</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="filter-label" for="filterMonth">3. เดือน (รายเดือน)</label>
+          <select id="filterMonth" class="filter-control">
+            <option value="">ทั้งหมด (ทั้งช่วงที่เลือก)</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="filter-label" for="filterMainDept">4. หน่วยงานหลัก</label>
+          <select id="filterMainDept" class="filter-control">
+            <option value="">ทั้งหมด</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="filter-label" for="filterSubDept">หน่วยงานที่รับผิดชอบ</label>
+          <select id="filterSubDept" class="filter-control">
+            <option value="">ทั้งหมด</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="filter-label" for="filterStrategy">5. ยุทธศาสตร์ สบร.</label>
+          <select id="filterStrategy" class="filter-control">
+            <option value="">ทั้งหมด (6 ยุทธศาสตร์)</option>
+          </select>
+        </div>
+
+        <div class="filter-field wide">
+          <label class="filter-label" for="filterProject">6. รายโครงการ</label>
+          <select id="filterProject" class="filter-control">
+            <option value="">ทั้งหมด</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label class="filter-label" for="filterSearch">ค้นหาชื่อโครงการ / คำสำคัญ</label>
+          <input id="filterSearch" type="search" class="filter-control" placeholder="พิมพ์ชื่อโครงการ, ฝ่าย, ปัญหา...">
+        </div>
+      </div>
+
+      <div class="filter-chips-row">
+        <span class="chip-group-label">ลักษณะโครงการ:</span>
+        <button class="pill-btn active" data-filter-group="projectType" data-value="" type="button">ทั้งหมด</button>
+        <button class="pill-btn" data-filter-group="projectType" data-value="โครงการใหม่" type="button">โครงการใหม่</button>
+        <button class="pill-btn" data-filter-group="projectType" data-value="โครงการต่อเนื่อง" type="button">โครงการต่อเนื่อง</button>
+
+        <span class="chip-group-label" style="margin-left:10px">แหล่งงบประมาณ:</span>
+        <button class="pill-btn active" data-filter-group="budgetType" data-value="" type="button">ทั้งหมด</button>
+        <button class="pill-btn" data-filter-group="budgetType" data-value="เงิน พ.ร.บ" type="button">เงิน พ.ร.บ</button>
+        <button class="pill-btn" data-filter-group="budgetType" data-value="เงินรายได้" type="button">เงินรายได้</button>
+        <button class="pill-btn" data-filter-group="budgetType" data-value="เงินสะสม" type="button">เงินสะสม</button>
+      </div>
+    </section>
+
+    <!-- View Tabs & Aggregation Mode -->
+    <div class="nav-tabs">
+      <div class="tab-list" role="tablist">
+        <button class="tab-btn active" data-tab="overview" role="tab" type="button">ภาพรวมผู้บริหาร</button>
+        <button class="tab-btn" data-tab="policy" role="tab" type="button">วิเคราะห์นโยบายงบประมาณ</button>
+        <button class="tab-btn" data-tab="projects" role="tab" type="button">ติดตามรายโครงการ</button>
+      </div>
+
+      <div class="mode-switch-wrap">
+        <label for="calcModeSelect">การรวมยอดหลายเดือน:</label>
+        <select id="calcModeSelect" class="filter-control" style="width:auto;padding:5px 10px;font-size:12px">
+          <option value="auto" selected>อัตโนมัติ (แนะนำ)</option>
+          <option value="incremental">บวกยอดเบิกจ่ายสะสมข้ามเดือน</option>
+          <option value="snapshot">ใช้ยอดล่าสุดในช่วงที่เลือก</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- TAB 1: EXECUTIVE OVERVIEW -->
+    <section id="tab-overview" class="tab-panel active">
+      <!-- 5 KPI Cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card" style="--accent: #0f2942;">
+          <div class="kpi-label">
+            <span>งบประมาณหลังปรับแผน</span>
+            <span class="badge badge-slate" id="kpiProjectCount">0 โครงการ</span>
+          </div>
+          <div class="kpi-value tabular-nums" id="kpiAdjustedBudget">0 บาท</div>
+          <div class="kpi-sub tabular-nums" id="kpiAllocatedSub">งบจัดสรรเริ่มต้น 0 บาท</div>
+        </div>
+
+        <div class="kpi-card" style="--accent: #059669;">
+          <div class="kpi-label">
+            <span>การใช้งบประมาณจริง (เบิกจ่าย)</span>
+            <span class="badge badge-emerald tabular-nums" id="kpiSpentPct">0.0%</span>
+          </div>
+          <div class="kpi-value tabular-nums" id="kpiActualSpent">0 บาท</div>
+          <div class="kpi-sub tabular-nums" id="kpiSpentBreakdown">ตรวจรับ 0 | อนุมัติเบิกจ่าย 0</div>
+        </div>
+
+        <div class="kpi-card" style="--accent: #d97706;">
+          <div class="kpi-label">
+            <span>งบประมาณผูกพัน</span>
+            <span class="badge badge-amber tabular-nums" id="kpiCommittedPct">0.0%</span>
+          </div>
+          <div class="kpi-value tabular-nums" id="kpiCommitted">0 บาท</div>
+          <div class="kpi-sub tabular-nums" id="kpiTotalObligatedSub">ใช้จ่ายจริง+ผูกพัน 0.0%</div>
+        </div>
+
+        <div class="kpi-card" style="--accent: #2563eb;">
+          <div class="kpi-label">
+            <span>งบประมาณคงเหลือ</span>
+            <span class="badge badge-sky tabular-nums" id="kpiRemainingPct">0.0%</span>
+          </div>
+          <div class="kpi-value tabular-nums" id="kpiRemaining">0 บาท</div>
+          <div class="kpi-sub" id="kpiRemainingSub">พร้อมใช้จ่าย/ก่อหนี้ผูกพัน</div>
+        </div>
+
+        <div class="kpi-card" style="--accent: #0d9488;">
+          <div class="kpi-label">
+            <span>ความก้าวหน้าโครงการเฉลี่ย</span>
+            <span class="badge badge-teal" id="kpiProgressBadge">0/0 รายการ</span>
+          </div>
+          <div class="kpi-value tabular-nums" id="kpiAvgProgress">0.0%</div>
+          <div class="kpi-sub" id="kpiProgressSub">ติดตามความคืบหน้าโครงการ</div>
+        </div>
+      </div>
+
+      <!-- Row 2: Monthly Trajectory vs Policy & Self-op vs Procurement -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">แนวโน้มการใช้จ่ายงบประมาณรายเดือน เทียบเป้าหมายนโยบาย (S-Curve)</h2>
+              <p class="card-subtitle">เปรียบเทียบ % เบิกจ่ายจริงสะสม และ % ใช้จ่ายรวมผูกพัน กับเป้าหมายนโยบายรายไตรมาส</p>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="chartMonthlyTrajectory"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">สัดส่วนงบประมาณ: ดำเนินการเอง vs จัดซื้อจัดจ้าง</h2>
+              <p class="card-subtitle">โครงสร้างวิธีการดำเนินงานตามแผนงบประมาณที่กรอง</p>
+            </div>
+          </div>
+          <div class="chart-box donut">
+            <canvas id="chartMethodSplit"></canvas>
+          </div>
+          <div class="split-bar-track" aria-hidden="true">
+            <div class="split-seg-self" id="splitBarSelf" style="width:0%"></div>
+            <div class="split-seg-proc" id="splitBarProc" style="width:0%"></div>
+            <div class="split-seg-uncl" id="splitBarUncl" style="width:0%"></div>
+          </div>
+          <div class="method-legend-list" id="methodLegendList"></div>
+          <div class="mini-agency-split" id="miniAgencyMethodSplit"></div>
+        </div>
+      </div>
+
+      <!-- Row 3: By Agency & By Strategy -->
+      <div class="grid-2-equal">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" id="agencyChartTitle">งบประมาณและการเบิกจ่าย แยกตามหน่วยงานหลัก</h2>
+              <p class="card-subtitle">เบิกจ่ายจริง • ผูกพัน • คงเหลือ (ล้านบาท)</p>
+            </div>
+            <div>
+              <button class="pill-btn active" id="btnAgencyMain" type="button">หน่วยงานหลัก</button>
+              <button class="pill-btn" id="btnAgencySub" type="button">ฝ่ายรับผิดชอบ (Top 10)</button>
+            </div>
+          </div>
+          <div class="chart-box tall">
+            <canvas id="chartAgency"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">งบประมาณและการเบิกจ่าย แยกตามยุทธศาสตร์ สบร.</h2>
+              <p class="card-subtitle">เปรียบเทียบสัดส่วนงบประมาณและความคืบหน้าทั้ง 6 ยุทธศาสตร์</p>
+            </div>
+          </div>
+          <div class="chart-box tall">
+            <canvas id="chartStrategy"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 4: Executive Policy Brief -->
+      <section class="policy-banner">
+        <div class="policy-status-row">
+          <div>
+            <h2 class="card-title">บทวิเคราะห์การใช้จ่ายงบประมาณเทียบกับนโยบายการใช้จ่ายงบประมาณ (Executive Summary)</h2>
+            <p class="card-subtitle" id="policyContextLabel">เปรียบเทียบกับเกณฑ์นโยบายเร่งรัดเบิกจ่ายภาครัฐ</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="badge" id="policyOverallBadge">กำลังประเมิน</span>
+            <button class="btn btn-outline" id="btnGoPolicyTab" type="button">ดูวิเคราะห์เชิงลึก →</button>
+          </div>
+        </div>
+        <div class="policy-metrics-strip" id="overviewPolicyStrip"></div>
+        <div class="insight-grid" id="overviewInsights"></div>
+      </section>
+    </section>
+
+    <!-- TAB 2: POLICY ANALYSIS DEEP DIVE -->
+    <section id="tab-policy" class="tab-panel">
+      <div class="policy-banner">
+        <div class="policy-status-row">
+          <div>
+            <h2 class="card-title">การวิเคราะห์เปรียบเทียบกับนโยบายการใช้จ่ายงบประมาณรายไตรมาส</h2>
+            <p class="card-subtitle">ประเมินผลการเบิกจ่ายจริงและการก่อหนี้ผูกพันเทียบเป้าหมายนโยบายสำนักงบประมาณ / สบร.</p>
+          </div>
+          <button class="btn btn-outline" id="btnResetPolicyTargets" type="button">คืนค่าเกณฑ์นโยบายมาตรฐาน</button>
+        </div>
+
+        <div class="table-scroll" style="margin-bottom:18px">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ไตรมาส / ช่วงเวลา</th>
+                <th class="num">เป้าเบิกจ่ายจริง (%)</th>
+                <th class="num">ผลเบิกจ่ายจริง (%)</th>
+                <th class="num">ส่วนต่างเบิกจ่าย</th>
+                <th class="num">เป้าใช้จ่าย+ผูกพัน (%)</th>
+                <th class="num">ผลใช้จ่าย+ผูกพัน (%)</th>
+                <th class="num">ยอดที่ต้องเร่งรัด (บาท)</th>
+                <th>สถานะเทียบเกณฑ์</th>
+              </tr>
+            </thead>
+            <tbody id="policyQuarterTableBody"></tbody>
+          </table>
+        </div>
+
+        <h3 class="card-title" style="margin-bottom:10px">ประเด็นวิเคราะห์และข้อเสนอแนะเชิงนโยบาย (อัปเดตอัตโนมัติตามข้อมูลจริง)</h3>
+        <div class="insight-grid" id="deepPolicyInsights"></div>
+      </div>
+
+      <div class="grid-2-equal">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">สถานะเทียบเกณฑ์นโยบาย รายหน่วยงานหลัก</h2>
+              <p class="card-subtitle">ตรวจสอบหน่วยงานที่ต้องเร่งรัดการก่อหนี้ผูกพันและเบิกจ่าย</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>หน่วยงาน</th>
+                  <th class="num">งบปรับแผน (บาท)</th>
+                  <th class="num">จัดซื้อจัดจ้าง (%)</th>
+                  <th class="num">เบิกจ่าย (%)</th>
+                  <th class="num">ใช้จ่าย+ผูกพัน (%)</th>
+                  <th>ประเมิน</th>
+                </tr>
+              </thead>
+              <tbody id="policyAgencyTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">ปรับตั้งเกณฑ์นโยบายการใช้จ่ายงบประมาณ (% สะสมรายไตรมาส)</h2>
+              <p class="card-subtitle">ปรับตัวเลขได้ทันทีหาก สบร. กำหนดเป้าหมายภายในเพิ่มเติม (บันทึกในเบราว์เซอร์)</p>
+            </div>
+          </div>
+          <div class="policy-editor-grid" id="policyEditorGrid"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">บันทึกปัญหา/อุปสรรค และแนวทางการแก้ไข (จาก Google Sheets คอลัมน์ W–X)</h2>
+            <p class="card-subtitle">รวบรวมรายการที่หน่วยงานบันทึกปัญหาหรือแนวทางแก้ไขในเดือนที่กรอง</p>
+          </div>
+          <span class="badge badge-slate" id="issuesCountBadge">0 รายการ</span>
+        </div>
+        <div id="issuesListContainer"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PROJECT TRACKER -->
+    <section id="tab-projects" class="tab-panel">
+      <div class="card">
+        <div class="table-toolbar">
+          <div>
+            <h2 class="card-title">ตารางติดตามความก้าวหน้าและงบประมาณรายโครงการ</h2>
+            <p class="card-subtitle">คลิกที่แถวโครงการเพื่อดูรายละเอียดรายเดือน (ต.ค. 69 – ก.ย. 70) และปัญหา/แนวทางแก้ไข</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="badge badge-slate" id="tableCountBadge">0 รายการ</span>
+            <select id="tableSortSelect" class="filter-control" style="width:auto;padding:6px 10px;font-size:12px">
+              <option value="seq-asc">เรียงตามลำดับ (1 → N)</option>
+              <option value="budget-desc">งบประมาณมาก → น้อย</option>
+              <option value="spent-desc">เบิกจ่ายจริงมาก → น้อย</option>
+              <option value="progress-desc">ความก้าวหน้ามาก → น้อย</option>
+              <option value="progress-asc">ความก้าวหน้าน้อย → มาก</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table" id="projectsTable">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>โครงการ / แหล่งงบ</th>
+                <th>หน่วยงาน</th>
+                <th>ยุทธศาสตร์</th>
+                <th class="num">งบปรับแผน (บาท)</th>
+                <th class="num">ดำเนินการเอง / จ้าง</th>
+                <th class="num">เบิกจ่ายจริง</th>
+                <th class="num">ผูกพัน</th>
+                <th class="num">คงเหลือ</th>
+                <th>ความก้าวหน้า</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="projectsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Project Detail Modal -->
+  <div class="modal-backdrop" id="projectModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalProjectTitle">รายละเอียดโครงการ</h3>
+          <div id="modalProjectMeta" style="font-size:12px;opacity:0.85;margin-top:4px"></div>
+        </div>
+        <button class="modal-close" id="btnCloseProjectModal" type="button" aria-label="ปิด">×</button>
+      </div>
+      <div class="modal-body" id="modalProjectBody"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true">
+    <div class="modal-card narrow">
+      <div class="modal-header">
+        <div>
+          <h3>ตั้งค่าการเชื่อมต่อ Google Sheets แบบเรียลไทม์</h3>
+          <div style="font-size:12px;opacity:0.85;margin-top:2px">กำหนด Spreadsheet ID และชื่อ Worksheet</div>
+        </div>
+        <button class="modal-close" id="btnCloseSettingsModal" type="button" aria-label="ปิด">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="filter-field" style="margin-bottom:12px">
+          <label class="filter-label" for="inputSheetId">Google Spreadsheet ID</label>
+          <input id="inputSheetId" type="text" class="filter-control">
+        </div>
+        <div class="filter-field" style="margin-bottom:14px">
+          <label class="filter-label" for="inputSheetName">ชื่อ Worksheet (Tab Name)</label>
+          <input id="inputSheetName" type="text" class="filter-control">
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button class="btn btn-outline" id="btnResetSheetDefaults" type="button">คืนค่าเริ่มต้น</button>
+          <button class="btn btn-primary" id="btnSaveSheetSettings" type="button">บันทึกและซิงค์ทันที</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
